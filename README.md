@@ -1,217 +1,75 @@
-# OrgMacs - Modular Emacs Configuration
+# OrgMacs
 
-A modular, org-based Emacs configuration that's easy to maintain and customize.
+OrgMacs is a literate Emacs configuration for coding, project navigation, and Org Mode. It combines Eglot, native Tree-sitter modes, Company, Helm, Magit, and Dired in an Ef Owl desktop theme.
 
-## 📁 Directory Structure
+## Install
 
-```
-~/.emacs.d/
-├── init.el                    # Main entry (auto-generated)
-├── early-init.el              # Early init (auto-generated)
-├── init.org                   # Main orchestrator
-├── config/
-│   ├── core.org              # Core settings & package manager
-│   ├── ui.org                # UI, theme, modeline, dashboard
-│   ├── editing.org           # Editing tools & completion
-│   ├── programming.org       # Programming tools (LSP, Git, etc.)
-│   ├── languages.org         # Language-specific configs
-│   ├── infrastructure.org    # DevOps tools
-│   ├── org-mode.org          # Org-mode configuration
-│   └── files.org             # File management (Dired)
-└── custom.el                 # Auto-generated custom settings
-```
+Use GNU Emacs 30.2 or newer and Git. The CI workflow checks startup on Emacs 30.2 and 31.1. For native syntax highlighting, use a build with Tree-sitter support and install a C/C++ compiler to build grammars.
 
-## 🚀 Installation
+Clone into a separate profile directory so you can try it alongside an existing Emacs setup.
 
-### Quick Setup
-
-Run the setup script to generate all `.el` files from `.org` files:
-
-```bash
+```sh
+git clone https://github.com/abhishekamralkar/orgmacs.git
+cd orgmacs
 ./setup.sh
+emacs --init-directory="$PWD"
 ```
 
-This will:
-1. Tangle all `.org` files to generate corresponding `.el` files
-2. Create the necessary directory structure
-3. Initialize your Emacs configuration
+The first launch installs Lisp packages from the configured package archives. Set `ORGMACS_EMACS` when running `setup.sh` if your Emacs executable is outside your shell's PATH.
 
-Then start Emacs:
+The graphical editor uses Monaspace Neon for code and Monaspace Radon for comments when installed. Avenir Next is preferred for interface text, and a Nerd Font supplies file and status icons. Every font is optional.
 
-```bash
-emacs
-```
+## Work in a project
 
-## 📝 Usage
+| Shortcut | Action |
+| --- | --- |
+| `C-x p p` | Switch projects and choose a project action |
+| `C-x p f` | Find a project file |
+| `C-x p g` | Search project contents, using ripgrep when available |
+| `C-x p d` | Browse the project in Dired |
+| `C-x p c` | Run a build or test command from the project root |
+| `C-x p s` | Open a project shell |
+| `C-x g` | Open Magit status |
+| `C-x C-f` | Open Helm's file picker |
+| `C-x p a` | Run the installed Codex CLI in a project terminal |
 
-### Editing Configuration
+In Dired, `C-s` searches filenames, `(` toggles file details, and `RET` opens the selected item. In graphical macOS Emacs, Option is Meta and Command is Super.
 
-1. Open any `.org` file in the config
-2. Make your changes
-3. Save (auto-tangle will generate `.el` files)
-4. Reload Emacs or run `M-x config-reload`
+For tests, run `C-x p c` and enter your project's command, such as `go test ./...`, `cargo test`, or `pytest`. The compilation buffer lets you jump to recognized errors with `M-g n` and `M-g p`.
 
-### Quick Access
+## Language tools
 
-- `C-c e` - Edit main configuration (opens init.org)
-- `C-c r` - Reload configuration
+Eglot starts for supported local files when the corresponding server is on PATH. Use `M-x eglot` to start it explicitly, including with a server configured for your project.
 
-### Enabling/Disabling Modules
+| Language | Language server | Format on save |
+| --- | --- | --- |
+| Go | `gopls` | `goimports`, with `gofmt` as the fallback |
+| Python | `pylsp`, `basedpyright-langserver`, or `pyright-langserver` | Black |
+| Rust | `rust-analyzer` | `rustfmt` |
+| C and C++ | `clangd` or `ccls` | Use `C-c l f` with a connected server |
+| JavaScript and TypeScript | `typescript-language-server` | Use `C-c l f` with a connected server |
 
-In `init.el` (tangled from `init.org`), comment out modules you don't want:
+Run `M-x treesit-auto-install-all` to install grammars for the configured languages. Python, Go, Rust, C, C++, and JavaScript can use their classic editing modes without grammars. Install the TypeScript and TSX grammars to enable their dedicated modes. [Tree-sitter setup](https://github.com/renzmann/treesit-auto#configuration)
 
-```emacs-lisp
-;; (require 'infrastructure-config)  ; Disable DevOps tools
-```
+With a language server connected, use `M-.` for definitions, `M-?` for references, `C-c l a` for code actions, `C-c l r` to rename, and `C-c l d` to list diagnostics. Company reads completions from Emacs, and Flymake displays diagnostics in buffers managed by Eglot. [Eglot manual](https://joaotavora.github.io/eglot/)
 
-## 🔧 Customization
+For debugging, set a breakpoint with `M-x dape-breakpoint-toggle`, then run `M-x dape` and choose your adapter. Use `lldb-dap` with a C, C++, or Rust binary built with debug information, `dlv` for Go, or `debugpy` for Python. OrgMacs can locate the Apple command-line tools' `lldb-dap` on macOS. [Dape adapter setup](https://github.com/svaante/dape#supported-debug-adapters)
 
-### Adding a New Module
+## Edit the configuration
 
-1. Create `config/my-module.org`
-2. Add header with tangle target:
-
-```org
-#+TITLE: My Module
-#+PROPERTY: header-args:emacs-lisp :tangle ./config/my-module-config.el :mkdirp yes
-
-* Header
-#+begin_src emacs-lisp
-;;; my-module-config.el --- Description -*- lexical-binding: t -*-
-;;; Code:
-#+end_src
-
-* Your Configuration
-#+begin_src emacs-lisp
-;; Your code here
-#+end_src
-
-* Footer
-#+begin_src emacs-lisp
-(provide 'my-module-config)
-;;; my-module-config.el ends here
-#+end_src
-```
-
-3. Add to `init.org`:
-```emacs-lisp
-(require 'my-module-config)
-```
-
-### Modifying Existing Config
-
-Just edit the relevant `.org` file and save. The `.el` files will be regenerated automatically.
-
-## 📦 Package Management
-
-All packages use `use-package` with `:ensure t` by default (set in `core.org`).
-
-### Installing New Packages
-
-Add to appropriate module:
-
-```org
-#+begin_src emacs-lisp
-(use-package package-name
-  :config
-  ;; your config
-  )
-#+end_src
-```
-
-## 🎯 Features
-
-- **Modular**: Each concern in its own file
-- **Documented**: Org-mode makes configuration self-documenting
-- **Maintainable**: Easy to enable/disable features
-- **Portable**: Share specific modules with others
-- **Literate**: Mix documentation with code
-
-## 📚 Module Overview
+Use `C-c e` to open `init.org`. Edit it or the matching module in `config/`, then rerun `./setup.sh` and restart Emacs. The Org files are the source. The generated Lisp files and local state stay outside version control.
 
 | Module | Purpose |
-|--------|---------|
-| `core.org` | Package manager, basic settings, performance |
-| `ui.org` | Theme, modeline, dashboard, fonts |
-| `editing.org` | Company, Helm, snippets, editing tools |
-| `programming.org` | LSP, Magit, Projectile, syntax checking |
-| `languages.org` | Python, Go, Rust, Clojure, etc. |
-| `infrastructure.org` | Docker, K8s, Terraform, JSON/YAML |
-| `org-mode.org` | Org-mode enhancements |
-| `files.org` | Dired and file management |
+| --- | --- |
+| `core.org` | Packages, startup settings, and macOS modifiers |
+| `ui.org` | Theme, typography, dashboard, and modeline |
+| `editing.org` | Completion, Helm, and snippets |
+| `programming.org` | Projects, language servers, syntax, debugging, and Git |
+| `languages.org` | Language modes and formatters |
+| `infrastructure.org` | Data formats, containers, and infrastructure |
+| `org-mode.org` | Org editing |
+| `files.org` | Dired and file browsing |
 
-## 🛠️ Prerequisites
+## License
 
-### Required
-
-- Emacs 27.1 or higher
-- Git
-
-### Optional Tools
-
-#### Python Development
-```bash
-pip3 install pyright black
-```
-
-#### Go Development
-```bash
-go install golang.org/x/tools/gopls@latest
-go install golang.org/x/tools/cmd/goimports@latest
-```
-
-#### Rust Development
-```bash
-rustup component add rust-analyzer
-```
-
-#### General Tools
-```bash
-# macOS
-brew install ripgrep fzf
-
-# Ubuntu/Debian
-apt install ripgrep fzf
-
-# Arch
-pacman -S ripgrep fzf
-```
-
-## 🔍 Troubleshooting
-
-### Packages not installing
-
-```emacs-lisp
-M-x package-refresh-contents
-M-x package-install-selected-packages
-```
-
-### Tangling not working
-
-Ensure org file has:
-```org
-#+PROPERTY: header-args:emacs-lisp :tangle ./path/to/file.el :mkdirp yes
-```
-
-### Module not loading
-
-Check that:
-1. `.el` file was generated in correct location
-2. Module is required in `init.el`
-3. No syntax errors in org file
-
-## 📄 License
-
-GPL v3 - Same as GNU Emacs
-
-## 🤝 Contributing
-
-Feel free to:
-- Fork and customize
-- Share your modules
-- Report issues
-- Suggest improvements
-
----
-
-**Happy Hacking! 🎉**
+OrgMacs is licensed under the [GNU General Public License v3](LICENSE).

@@ -46,13 +46,14 @@
 ** Company Mode
 #+begin_src emacs-lisp
 (use-package company
-  :hook (after-init . global-company-mode)
+  :demand t
   :config
   (setq company-idle-delay 0.2
         company-minimum-prefix-length 1
-        company-show-numbers t
+        company-show-quick-access t
         company-tooltip-align-annotations t
-        company-tooltip-flip-when-above t))
+        company-tooltip-flip-when-above t)
+  (global-company-mode 1))
 #+end_src
 
 * Helm
@@ -62,7 +63,24 @@
   :bind (("C-x C-f" . helm-find-files)
          ("C-x C-b" . helm-buffers-list)
          ("M-x" . helm-M-x))
+  :custom
+  (helm-x-icons-provider 'nerd-icons)
+  :custom-face
+  (helm-selection ((t (:inherit hl-line :extend t))))
+  (helm-source-header ((t (:inherit header-line :weight semibold :extend t))))
+  (helm-ff-directory ((t (:inherit dired-directory :weight semibold))))
+  (helm-ff-dotted-directory ((t (:inherit shadow))))
+  (helm-ff-dotted-symlink-directory ((t (:inherit dired-symlink))))
+  (helm-ff-file ((t (:inherit default))))
+  (helm-ff-file-extension ((t (:inherit shadow))))
   :config
+  (defun orgmacs/helm-file-icons ()
+    (let ((enabled (orgmacs/nerd-icons-available-p)))
+      (unless (eq enabled helm-ff-icon-mode)
+        (helm-ff-icon-mode (if enabled 1 -1)))))
+
+  (add-hook 'helm-find-files-before-init-hook #'orgmacs/helm-file-icons)
+
   (defun orgmacs/helm-hide-minibuffer ()
     (when (with-helm-buffer helm-echo-input-in-header-line)
       (let ((ov (make-overlay (point-min) (point-max) nil nil t)))

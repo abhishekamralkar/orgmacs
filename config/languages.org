@@ -10,28 +10,15 @@
 ;;; Code:
 #+end_src
 
-* Company (Global Setup)
-;; Configure company globally here so all language modes inherit it cleanly.
-#+begin_src emacs-lisp
-(use-package company
-  :ensure t
-  :demand t
-  :init
-  (setq company-idle-delay 0.2
-        company-minimum-prefix-length 1
-        company-show-quick-access t
-        company-tooltip-align-annotations t)
-  :config
-  (global-company-mode 1))
-#+end_src
-
 * Python
 
 ** Pyvenv
 #+begin_src emacs-lisp
 (use-package pyvenv
+  :hook ((python-mode python-ts-mode) . pyvenv-mode)
   :init
-  (setenv "WORKON_HOME" "~/.venvs/")
+  (unless (getenv "WORKON_HOME")
+    (setenv "WORKON_HOME" (expand-file-name "~/.venvs")))
   :config
   (setq pyvenv-post-activate-hooks
         (list (lambda ()
@@ -45,66 +32,63 @@
 ** Blacken (Formatter)
 #+begin_src emacs-lisp
 (use-package blacken
-  :init
-  (setq-default blacken-fast-unsafe t)
-  (setq-default blacken-line-length 80))
+  :custom
+  (blacken-line-length 'fill))
 #+end_src
 
 ** Python Mode
-;; Uses Eglot (configured in programming-config.el) for LSP.
-;; company-capf is the bridge between Eglot completions and company-mode.
 #+begin_src emacs-lisp
-(use-package python-mode
-  :hook ((python-mode . pyvenv-mode)
-         (python-mode . flycheck-mode)
-         (python-mode . blacken-mode)
-         (python-mode . yas-minor-mode)
-         (python-mode . (lambda ()
-                          ;; Eglot exposes completions via capf; make sure
-                          ;; company picks that up and nothing else clobbers it.
-                          (setq-local company-backends '(company-capf))
-                          (company-mode 1))))
+(defun orgmacs/python-setup ()
+  "Use Python's completion interface and enable Black when available."
+  (setq-local company-backends '(company-capf))
+  (when (executable-find blacken-executable t)
+    (blacken-mode 1)))
+
+(use-package python
+  :ensure nil
+  :demand t
+  :hook ((python-mode python-ts-mode) . orgmacs/python-setup)
   :custom
   (python-shell-interpreter "python3"))
 #+end_src
 
 * Go
 
-** Go Mode
 #+begin_src emacs-lisp
-(use-package go-mode)
-#+end_src
+(defun orgmacs/go-setup ()
+  "Use Go completion and format saves with goimports or gofmt."
+  (setq-local company-backends '(company-capf))
+  (when-let* ((formatter (or (executable-find "goimports" t)
+                             (executable-find "gofmt" t))))
+    (setq-local gofmt-command formatter)
+    (add-hook 'before-save-hook #'gofmt nil t)))
 
-** Go Settings
-#+begin_src emacs-lisp
-(with-eval-after-load 'go-mode
-  ;; FIX: exec-path takes directories, not full binary paths.
-  (setq exec-path (append exec-path '("/usr/local/go/bin")))
-  (setq gofmt-command "goimports")
-  (add-hook 'before-save-hook 'gofmt-before-save)
-  (add-hook 'go-mode-hook
-            (lambda ()
-              (setq-local company-backends '(company-capf))
-              (company-mode 1))))
+(use-package go-mode
+  :commands (go-mode gofmt)
+  :hook ((go-mode go-ts-mode) . orgmacs/go-setup))
 #+end_src
 
 * Rust
 
 ** Rust Mode
 #+begin_src emacs-lisp
+(defun orgmacs/rust-setup ()
+  "Use Rust completion and enable rustfmt when available."
+  (setq-local company-backends '(company-capf))
+  (when (executable-find "rustfmt" t)
+    (require 'rust-rustfmt)
+    (setq-local rust-format-on-save t)
+    (when (eq major-mode 'rust-ts-mode)
+      (add-hook 'before-save-hook #'rust-before-save-method nil t))))
+
 (use-package rust-mode
-  :hook ((rust-mode . eglot-ensure)
-         (rust-mode . (lambda ()
-                        (setq-local company-backends '(company-capf))
-                        (company-mode 1))))
-  :config
-  (setq rust-format-on-save t))
+  :hook ((rust-mode rust-ts-mode) . orgmacs/rust-setup))
 #+end_src
 
 ** Cargo
 #+begin_src emacs-lisp
 (use-package cargo
-  :hook (rust-mode . cargo-minor-mode))
+  :hook ((rust-mode rust-ts-mode) . cargo-minor-mode))
 #+end_src
 
 * Clojure
@@ -162,11 +146,19 @@
 
 * Common Lisp
 
+SLIME compiles an optional ANSI color extension during installation.
+Install its dependency first so it is available during that step.
+
+#+begin_src emacs-lisp
+(use-package xterm-color
+  :defer t)
+#+end_src
+
 ** Slime
 #+begin_src emacs-lisp
 (use-package slime
   :config
-  (setq inferior-lisp-program "/usr/bin/sbcl")
+  (setq inferior-lisp-program "sbcl")
   (setq slime-contribs '(slime-fancy)))
 #+end_src
 

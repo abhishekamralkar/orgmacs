@@ -18,20 +18,55 @@
   :ensure nil
   :commands (dired dired-jump)
   :bind (("C-x C-j" . dired-jump))
+  :hook (dired-mode . orgmacs/dired-style)
   :custom
-  (dired-listing-switches "-agho --group-directories-first"))
+  (dired-isearch-filenames t)
+  (dired-listing-switches (if (eq system-type 'darwin)
+                             "-agho"
+                           "-agho --group-directories-first"))
+  :config
+  (when (eq system-type 'darwin)
+    ;; Keep directories first with Emacs's built-in listing on macOS.
+    (require 'ls-lisp)
+    (setq ls-lisp-use-insert-directory-program nil
+          ls-lisp-dirs-first t)))
 #+end_src
 
-** Dired Single
+** Listing Appearance
+
+The compact view shows filenames. Press ~(~ to toggle metadata or
+~C-s~ to find a name in the current listing.
+
 #+begin_src emacs-lisp
-(use-package dired-single
-  :commands (dired dired-jump))
+(defun orgmacs/dired-list-font ()
+  "Use proportional text for filenames and fixed-width text for details."
+  (buffer-face-mode (if dired-hide-details-mode 1 -1)))
+
+(defun orgmacs/dired-style ()
+  "Give Dired a compact listing with a highlighted current row."
+  (setq-local buffer-face-mode-face 'variable-pitch
+              line-spacing 0.28
+              truncate-lines t)
+  (face-remap-add-relative 'dired-header :inherit 'variable-pitch
+                           :height 1.15 :weight 'semibold)
+  (face-remap-add-relative 'dired-directory :weight 'semibold)
+  (add-hook 'dired-hide-details-mode-hook #'orgmacs/dired-list-font nil t)
+  (dired-hide-details-mode 1)
+  (hl-line-mode 1))
 #+end_src
 
 ** Dired Icons
 #+begin_src emacs-lisp
-(use-package all-the-icons-dired
-  :hook (dired-mode . all-the-icons-dired-mode))
+(use-package nerd-icons-dired
+  :commands nerd-icons-dired-mode
+  :hook (dired-mode . orgmacs/dired-icons)
+  :custom
+  (nerd-icons-dired-infix-string "  ")
+  :init
+  (defun orgmacs/dired-icons ()
+    (when (and (orgmacs/nerd-icons-available-p)
+               (not (file-remote-p default-directory)))
+      (nerd-icons-dired-mode 1))))
 #+end_src
 
 ** Dired Open
@@ -46,7 +81,9 @@
 ** Hide Dotfiles
 #+begin_src emacs-lisp
 (use-package dired-hide-dotfiles
-  :hook (dired-mode . dired-hide-dotfiles-mode))
+  :hook (dired-mode . dired-hide-dotfiles-mode)
+  :custom
+  (dired-hide-dotfiles-verbose nil))
 #+end_src
 
 * Footer

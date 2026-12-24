@@ -8,36 +8,39 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        emacs-version: ['30.2', '31.1']
 
     steps:
-    - name: Checkout Repository
-      uses: actions/checkout@v3
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
-    - name: Install Dependencies
-      run: |
-        sudo apt update
-        sudo apt install -y emacs-nox git wget unzip
+      - uses: purcell/setup-emacs@v8.0
+        with:
+          version: ${{ matrix.emacs-version }}
 
-    - name: Install Fonts (FiraCode Nerd Font)
-      run: |
-        mkdir -p ~/.local/share/fonts
-        cd ~/.local/share/fonts
-        wget https://github.com/ryanoasis/nerd-fonts/releases/download/v2.3.3/FiraCode.zip
-        unzip -o FiraCode.zip
-        fc-cache -fv
+      - name: Tangle and load a clean configuration
+        run: |
+          orgmacs_test_dir=$(mktemp -d "$RUNNER_TEMP/orgmacs.XXXXXX")
+          cp setup.sh init.org "$orgmacs_test_dir/"
+          cp -R config "$orgmacs_test_dir/"
+          "$orgmacs_test_dir/setup.sh"
 
-    - name: Tangle Org File
-      run: |
-        emacs --batch --eval "(progn (find-file \"./emacs.org\") (org-babel-tangle) (kill-emacs))"
-
-    - name: Test Emacs Configuration
-      run: |
-        emacs --batch -l ./init.el --eval "(message \"Emacs configuration loaded successfully!\")"
-
-    - name: Run Tests (Optional)
-      run: |
-        # Add your test commands here if you have tests
-        echo "No tests defined yet."
+          emacs -Q --batch --init-directory="$orgmacs_test_dir" \
+            --eval '(setq debug-on-error t use-package-expand-minimally t)' \
+            -l "$orgmacs_test_dir/early-init.el" \
+            -l "$orgmacs_test_dir/init.el" \
+            --eval '(unless (and (memq (quote ef-owl) custom-enabled-themes)
+                                 (bound-and-true-p global-company-mode)
+                                 (fboundp (quote orgmacs/project-codex))
+                                 (package-installed-p (quote dape)))
+                      (error "OrgMacs did not load its default theme and IDE tools"))'

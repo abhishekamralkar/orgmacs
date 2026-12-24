@@ -22,7 +22,7 @@
 ** Magit
 #+begin_src emacs-lisp
 (use-package magit
-  :bind ("C-x g" . magit))
+  :bind ("C-x g" . magit-status))
 #+end_src
 
 ** Forge
@@ -32,6 +32,32 @@
 #+end_src
 
 * Project Management
+
+#+begin_src emacs-lisp
+(use-package project
+  :ensure nil
+  :custom
+  (project-switch-commands '((project-find-file "Find file" ?f)
+                             (project-find-regexp "Search" ?g)
+                             (project-dired "Browse" ?d)
+                             (project-compile "Build or test" ?c)
+                             (project-shell "Shell" ?s)
+                             (magit-status "Git" ?v)
+                             (orgmacs/project-codex "Codex" ?a)))
+  :bind (:map project-prefix-map
+              ("a" . orgmacs/project-codex))
+  :init
+  (defun orgmacs/project-codex ()
+    "Open the Codex CLI in a terminal at the root of the current project."
+    (interactive)
+    (let ((default-directory (project-root (project-current t))))
+      (when (file-remote-p default-directory)
+        (user-error "Open a local project to run Codex"))
+      (let ((command (or (executable-find "codex")
+                         (user-error "Install the Codex CLI and add it to PATH"))))
+        (ansi-term (concat (shell-quote-argument command) " --no-alt-screen")
+                   "codex")))))
+#+end_src
 
 ** Projectile
 #+begin_src emacs-lisp
@@ -56,53 +82,93 @@
 #+begin_src emacs-lisp
 (use-package rg
   :if (executable-find "rg"))
+
+(use-package xref
+  :ensure nil
+  :if (executable-find "rg")
+  :custom
+  (xref-search-program 'ripgrep))
 #+end_src
 
 * LSP
 
 ** Eglot
 #+begin_src emacs-lisp
+(defun orgmacs/eglot-start-if-ready ()
+  "Start a language server for a local file when the server is on PATH."
+  (when (and buffer-file-name
+             (not (file-remote-p buffer-file-name))
+             (seq-some #'executable-find
+                       (pcase major-mode
+                         ((or 'go-mode 'go-ts-mode) '("gopls"))
+                         ((or 'python-mode 'python-ts-mode)
+                          '("pylsp" "basedpyright-langserver" "pyright-langserver"))
+                         ((or 'rust-mode 'rust-ts-mode) '("rust-analyzer"))
+                         ((or 'c-mode 'c-ts-mode 'c++-mode 'c++-ts-mode)
+                          '("clangd" "ccls"))
+                         ((or 'js-mode 'js-ts-mode 'typescript-ts-mode 'tsx-ts-mode)
+                          '("typescript-language-server")))))
+    (eglot-ensure)))
+
+(defvar-local orgmacs/restore-flycheck nil)
+
+(defun orgmacs/eglot-diagnostics ()
+  "Use Flymake while Eglot manages this buffer and restore Flycheck afterwards."
+  (if (eglot-managed-p)
+      (when (bound-and-true-p flycheck-mode)
+        (setq orgmacs/restore-flycheck t)
+        (flycheck-mode -1))
+    (when orgmacs/restore-flycheck
+      (setq orgmacs/restore-flycheck nil)
+      (flycheck-mode 1))))
+
 (use-package eglot
-  :defer t
-  :hook ((go-mode . eglot-ensure)
-         (python-mode . eglot-ensure)
-         (rust-mode . eglot-ensure)))
+  :ensure nil
+  :commands (eglot eglot-ensure)
+  :hook (((go-mode go-ts-mode python-mode python-ts-mode rust-mode rust-ts-mode
+           c-mode c-ts-mode c++-mode c++-ts-mode js-mode js-ts-mode
+           typescript-ts-mode tsx-ts-mode) . orgmacs/eglot-start-if-ready)
+         (eglot-managed-mode . orgmacs/eglot-diagnostics))
+  :bind (:map eglot-mode-map
+              ("C-c l a" . eglot-code-actions)
+              ("C-c l r" . eglot-rename)
+              ("C-c l f" . eglot-format-buffer)
+              ("C-c l d" . flymake-show-buffer-diagnostics)))
 #+end_src
 
 * Tree-sitter
 
 #+begin_src emacs-lisp
-(use-package tree-sitter
-  :hook ((python-mode . tree-sitter-mode)
-         (python-mode . tree-sitter-hl-mode)
-         (go-mode . tree-sitter-mode)
-         (go-mode . tree-sitter-hl-mode)
-         (rust-mode . tree-sitter-mode)
-         (rust-mode . tree-sitter-hl-mode)))
+(use-package treesit-auto
+  :if (treesit-available-p)
+  :custom
+  (treesit-auto-install nil)
+  (treesit-auto-langs '(c cpp go gomod javascript python rust typescript tsx))
+  :config
+  (treesit-auto-add-to-auto-mode-alist '(typescript tsx))
+  (global-treesit-auto-mode 1))
 
-(use-package tree-sitter-langs
-  :after tree-sitter)
+(use-package editorconfig
+  :ensure nil
+  :config
+  (editorconfig-mode 1))
 #+end_src
 
-* Go / Company
+* Debugging
 
 #+begin_src emacs-lisp
-(use-package company
-  :ensure t
-  :defer t
-  :init
-  ;; general company settings
-  (setq company-idle-delay 0.2
-        company-minimum-prefix-length 1)
+(use-package dape
+  :commands (dape dape-breakpoint-toggle)
   :config
-  ;; Prefer LSP/EGLOT completion (capf) in Go buffers
-  (add-hook 'go-mode-hook
-            (lambda ()
-              (company-mode 1)
-              (setq-local company-backends '(company-capf))
-              ;; If `corfu' is enabled globally, disable it in go-mode to avoid UI conflicts
-              (when (fboundp 'corfu-mode)
-                (corfu-mode -1)))))
+  (when (and (eq system-type 'darwin)
+             (not (executable-find "lldb-dap"))
+             (executable-find "xcrun"))
+    (with-temp-buffer
+      (when (eq (call-process "xcrun" nil t nil "--find" "lldb-dap") 0)
+        (let ((adapter (string-trim (buffer-string))))
+          (when (file-executable-p adapter)
+            (setf (plist-get (alist-get 'lldb-dap dape-configs) 'command)
+                  adapter)))))))
 #+end_src
 
 * Environment
@@ -122,11 +188,7 @@
     (when (and (file-directory-p dir)
                (not (member dir exec-path)))
       (add-to-list 'exec-path dir)
-      (setenv "PATH" (concat dir ":" (getenv "PATH"))))))
-
-;; Prefer `gopls` for Go via Eglot if available.
-(with-eval-after-load 'eglot
-  (add-to-list 'eglot-server-programs '(go-mode . ("gopls"))))
+      (setenv "PATH" (concat dir path-separator (getenv "PATH"))))))
 #+end_src
 
 * Footer

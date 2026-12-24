@@ -6,6 +6,14 @@ elpa/
 forge-database.sqlite
 projectile-bookmarks.eld
 recentf
+/recentf.eld
+/projects.eld
+/dape-breakpoints
+.#*
+\#*#
+*~
+session.*
+.DS_Store
 transient/
 .dap-breakpoints
 eshell/

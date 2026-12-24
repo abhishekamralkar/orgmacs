@@ -10,6 +10,22 @@
 ;;; Code:
 #+end_src
 
+* Theme
+
+#+begin_src emacs-lisp
+(use-package modus-themes
+  :pin elpa
+  :defer t)
+
+(use-package ef-themes
+  :init
+  (setq modus-themes-italic-constructs t
+        modus-themes-bold-constructs t
+        modus-themes-variable-pitch-ui t)
+  :config
+  (load-theme 'ef-owl :no-confirm))
+#+end_src
+
 * Icons
 
 ** All The Icons
@@ -20,46 +36,126 @@
 ** Nerd Icons
 #+begin_src emacs-lisp
 (use-package nerd-icons)
+
+(defun orgmacs/nerd-icons-available-p ()
+  "Return non-nil when the selected graphical frame has the icon font."
+  (and (display-graphic-p)
+       (boundp 'nerd-icons-font-family)
+       (member nerd-icons-font-family (font-family-list))
+       t))
+#+end_src
+
+* Fonts and Frame
+
+The editor uses Monaspace Neon at 13.5 pt with Monaspace Radon for
+comments. JetBrains Mono is the first fallback for code. The interface
+uses Avenir Next when available. Font selection runs for each graphical
+frame so it also works when connecting to a daemon.
+
+#+begin_src emacs-lisp
+(require 'seq)
+
+(defun orgmacs/style-frame (frame)
+  "Apply OrgMacs typography and window spacing to graphical FRAME."
+  (when (display-graphic-p frame)
+    (let* ((families (font-family-list frame))
+           (mono (seq-find (lambda (family) (member family families))
+                           '("Monaspace Neon" "JetBrains Mono" "Menlo" "DejaVu Sans Mono")))
+           (sans (seq-find (lambda (family) (member family families))
+                           '("Avenir Next" "Inter" "DejaVu Sans")))
+           (icons (seq-find (lambda (family) (member family families))
+                            '("JetBrainsMono Nerd Font Mono" "Symbols Nerd Font Mono"))))
+      (set-face-attribute 'default frame :height 135)
+      (when mono
+        (set-face-attribute 'default frame :family mono :weight 'normal)
+        (set-face-attribute 'fixed-pitch frame :family mono))
+      (when (member "Monaspace Radon" families)
+        (dolist (face '(font-lock-comment-face font-lock-comment-delimiter-face))
+          (set-face-attribute face frame :family "Monaspace Radon")))
+      (when sans
+        (set-face-attribute 'variable-pitch frame :family sans))
+      (when icons
+        (setq nerd-icons-font-family icons))
+      (setq doom-modeline-icon (and icons t)
+            dashboard-set-heading-icons (and icons t)
+            dashboard-set-file-icons (and icons t)))
+    (set-frame-parameter frame 'internal-border-width 10)
+    (when (eq (framep frame) 'ns)
+      (set-frame-parameter frame 'ns-appearance
+                           (frame-parameter frame 'background-mode)))))
+
+(mapc #'orgmacs/style-frame (frame-list))
+(add-hook 'after-make-frame-functions #'orgmacs/style-frame)
+#+end_src
+
+* Editor Layout
+
+#+begin_src emacs-lisp
+(use-package tab-line
+  :ensure nil
+  :hook ((prog-mode text-mode) . tab-line-mode)
+  :custom
+  (tab-line-new-button-show nil)
+  (tab-line-close-button-show 'selected)
+  :config
+  (set-face-attribute 'tab-line nil :inherit 'variable-pitch :height 0.95))
+
+(add-hook 'prog-mode-hook #'display-line-numbers-mode)
+(add-hook 'prog-mode-hook #'display-fill-column-indicator-mode)
+(add-hook 'prog-mode-hook #'hl-line-mode)
+
+(setq-default line-spacing 0.15)
+(setq window-divider-default-places t
+      window-divider-default-right-width 1
+      window-divider-default-bottom-width 1)
+(window-divider-mode 1)
 #+end_src
 
 * Modeline
 
 #+begin_src emacs-lisp
 (use-package doom-modeline
-  :init (doom-modeline-mode 1))
+  :custom
+  (doom-modeline-height 26)
+  (doom-modeline-bar-width 3)
+  (doom-modeline-buffer-file-name-style 'relative-to-project)
+  (doom-modeline-buffer-encoding 'nondefault)
+  (doom-modeline-indent-info t)
+  :config
+  (doom-modeline-mode 1))
 #+end_src
 
 * Dashboard
 
 #+begin_src emacs-lisp
 (use-package dashboard
+  :custom
+  (dashboard-banner-logo-title "OrgMacs")
+  (dashboard-center-content t)
+  (dashboard-hide-cursor t)
+  (dashboard-icon-type 'nerd-icons)
+  (dashboard-startupify-list '(dashboard-insert-newline
+                               dashboard-insert-banner-title
+                               dashboard-insert-newline
+                               dashboard-insert-navigator
+                               dashboard-insert-items))
+  (dashboard-navigator-buttons
+   '(((nil "Open file" "Find a file"
+           (lambda (&rest _) (call-interactively #'find-file))
+           nil "[ " " ]")
+      (nil "Switch project" "Open a known project"
+           (lambda (&rest _) (call-interactively #'project-switch-project))
+           nil "[ " " ]"))))
+  (dashboard-items '((projects . 5)
+                     (recents . 6)
+                     (bookmarks . 5)
+                     (agenda . 5)
+                     (registers . 5)))
   :config
-  (dashboard-setup-startup-hook)
-  (setq dashboard-banner-logo-title "OrgMacs")
-  (setq dashboard-center-content t)
-  (setq dashboard-show-shortcuts nil)
-  (setq dashboard-items '((recents  . 5)
-                          (bookmarks . 5)
-                          (projects . 5)
-                          (agenda . 5)
-                          (registers . 5))))
-#+end_src
-
-* Theme
-
-** EF Themes
-#+begin_src emacs-lisp
-(use-package ef-themes
-  :config
-  (load-theme 'ef-dream :no-confirm))
-#+end_src
-
-* Fonts
-
-#+begin_src emacs-lisp
-(set-face-attribute 'default nil 
-  :font "Inconsolata Nerd Font Mono Medium" 
-  :height 140)
+  (set-face-attribute 'dashboard-banner-logo-title nil
+                      :inherit 'variable-pitch :height 1.65 :weight 'bold)
+  (set-face-attribute 'dashboard-heading nil :weight 'semibold)
+  (dashboard-setup-startup-hook))
 #+end_src
 
 * Ligatures

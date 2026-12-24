@@ -25,7 +25,6 @@
 (setq org-ellipsis " ")
 (setq org-src-fontify-natively t)
 (setq org-src-tab-acts-natively t)
-(setq org-confirm-babel-evaluate nil)
 (setq org-export-with-smart-quotes t)
 (setq org-src-window-setup 'current-window)
 #+end_src
